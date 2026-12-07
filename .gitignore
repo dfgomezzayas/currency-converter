@@ -26,3 +26,8 @@ desktop.ini
 
 # Logs
 *.log
+
+# Resultados de ejecuciones locales del pipeline (ci/pipeline.sh)
+reports/
+health.json
+convert.json

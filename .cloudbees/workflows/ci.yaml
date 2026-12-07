@@ -1,0 +1,39 @@
+# Integración continua del conversor de monedas en CloudBees Unify,
+# la plataforma que CloudBees recomienda tras retirar CodeShip (enero de 2026).
+# Unify lee los workflows de la carpeta .cloudbees/workflows del repositorio.
+apiVersion: automation.cloudbees.io/v1alpha1
+kind: workflow
+name: CI conversor de monedas
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+
+jobs:
+  pruebas:
+    steps:
+      - name: Descargar el código
+        uses: https://github.com/cloudbees-io/checkout@v2
+
+      - name: Pruebas unitarias con pytest
+        uses: docker://python:3.12-slim
+        run: |
+          cd "${CLOUDBEES_WORKSPACE:-.}/api"
+          pip install -q --no-cache-dir -r requirements.txt -r requirements-dev.txt
+          pytest -v
+
+  humo:
+    needs: pruebas
+    steps:
+      - name: Descargar el código
+        uses: https://github.com/cloudbees-io/checkout@v2
+
+      - name: Levantar la API con gunicorn y hacer pruebas de humo
+        uses: docker://python:3.12-slim
+        run: |
+          cd "${CLOUDBEES_WORKSPACE:-.}"
+          pip install -q --no-cache-dir -r api/requirements.txt
+          (cd api && gunicorn --bind 127.0.0.1:5000 --workers 2 app:app &)
+          python ci/smoke_api.py http://127.0.0.1:5000

@@ -1,5 +1,7 @@
 # Conversor de monedas
 
+[![CI](https://github.com/dfgomezzayas/currency-converter/actions/workflows/ci.yml/badge.svg)](https://github.com/dfgomezzayas/currency-converter/actions/workflows/ci.yml)
+
 Conversor con front (HTML + CSS + JavaScript vanilla, servido por nginx) y back (Python + Flask + gunicorn) en contenedores Docker separados.
 
 Pares soportados: **COP→USD, USD→EUR, EUR→COP, USD→COP**. Cualquier otro par devuelve error 400.
@@ -94,4 +96,30 @@ docker network ls
 docker network inspect "$(basename "$PWD")_default" --format '{{range .Containers}}{{.Name}} {{end}}'
 docker compose logs frontend api
 ```
+
+
+## Integración continua
+
+Cada cambio en el repositorio se verifica con estas herramientas:
+
+| Herramienta | Archivo | Qué hace |
+| --- | --- | --- |
+| Jenkins (local) | [Jenkinsfile](Jenkinsfile) | Construye las imágenes, ejecuta pytest dentro de la imagen de la API, despliega con Docker Compose y hace pruebas de humo |
+| GitHub Actions (sustituto de Travis CI) | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Job `test`: pytest en Python 3.12 y 3.13. Job `docker`: las mismas etapas del Jenkinsfile con [ci/pipeline.sh](ci/pipeline.sh) |
+| CloudBees Unify (sucesor de CodeShip) | [.cloudbees/workflows/ci.yaml](.cloudbees/workflows/ci.yaml) | pytest y pruebas de humo de la API con gunicorn ([ci/smoke_api.py](ci/smoke_api.py)) |
+| Travis CI (configurado, sin ejecución) | [.travis.yml](.travis.yml) | Misma estructura que GitHub Actions. No se ejecuta en travis-ci.com porque la cuenta no tiene plan ni créditos; se simula en local con [ci/travis_local.py](ci/travis_local.py) |
+
+Para correr el pipeline completo en local, sin ninguna herramienta de CI:
+
+```bash
+ci/pipeline.sh build && ci/pipeline.sh test && ci/pipeline.sh deploy && ci/pipeline.sh smoke
+ci/pipeline.sh cleanup
+```
+
+Para ejecutar en local los jobs del `.travis.yml`, en el mismo orden de etapas (requiere Docker y `python3-yaml`):
+
+```bash
+python3 ci/travis_local.py
+```
+
 

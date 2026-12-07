@@ -1,0 +1,56 @@
+# Integración continua del conversor de monedas en Travis CI.
+# Se ejecuta en cada push y en cada pull request hacia main.
+# Etapa 1 (pruebas): pytest directo sobre Python, en dos versiones.
+# Etapa 2 (docker): mismas etapas del Jenkinsfile con Docker Compose.
+os: linux
+dist: noble
+language: python
+
+branches:
+  only:
+    - main
+    - /^feature\/.*$/
+
+# Etapa 1: pruebas unitarias en Python 3.12 y 3.13 (matriz).
+python:
+  - "3.12"
+  - "3.13"
+
+cache: pip
+
+install:
+  - pip install -r api/requirements.txt -r api/requirements-dev.txt
+
+script:
+  - cd api && pytest -v
+
+jobs:
+  include:
+    # Etapa 2: construcción, pruebas en contenedor, despliegue y humo.
+    - stage: docker
+      name: "Docker Compose: build, pruebas, despliegue y humo"
+      python: "3.12"
+      services:
+        - docker
+      env:
+        - COMPOSE_PROJECT_NAME=cc-travis
+        - FRONTEND_PORT=8090
+      install: skip
+      script:
+        - ci/pipeline.sh build
+        - ci/pipeline.sh test
+        - ci/pipeline.sh deploy
+        - ci/pipeline.sh smoke
+        # Además de la prueba interna, se consulta desde la máquina virtual de Travis
+        - curl -fsS "http://localhost:${FRONTEND_PORT}/api/health"
+      after_script:
+        - ci/pipeline.sh cleanup
+
+stages:
+  - test
+  - docker
+
+notifications:
+  email:
+    on_success: change
+    on_failure: always

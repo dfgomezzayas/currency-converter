@@ -1,0 +1,67 @@
+# Integración continua en GitHub Actions, como sustituto de Travis CI.
+# Reproduce la misma estructura del .travis.yml:
+#   job "test":   pytest en Python 3.12 y 3.13 (matriz)
+#   job "docker": solo si "test" pasa; build, pruebas en la imagen,
+#                 despliegue con Docker Compose y pruebas de humo (ci/pipeline.sh)
+name: CI (sustituto de Travis CI)
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: api/requirements*.txt
+      - name: Instalar dependencias
+        run: pip install -r api/requirements.txt -r api/requirements-dev.txt
+      - name: Pruebas unitarias
+        working-directory: api
+        run: pytest -v
+
+  docker:
+    name: "Docker Compose: build, pruebas, despliegue y humo"
+    needs: test
+    runs-on: ubuntu-24.04
+    env:
+      COMPOSE_PROJECT_NAME: cc-gha
+      FRONTEND_PORT: "8090"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construcción de imágenes
+        run: ci/pipeline.sh build
+      - name: Pruebas unitarias en la imagen de la API
+        run: ci/pipeline.sh test
+      - name: Despliegue
+        run: ci/pipeline.sh deploy
+      - name: Pruebas de humo
+        run: |
+          ci/pipeline.sh smoke
+          curl -fsS "http://localhost:${FRONTEND_PORT}/api/health"
+      - name: Guardar reporte de pruebas y registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-docker
+          path: |
+            reports/junit.xml
+            health.json
+            convert.json
+          if-no-files-found: ignore
+      - name: Limpieza
+        if: always()
+        run: ci/pipeline.sh cleanup
